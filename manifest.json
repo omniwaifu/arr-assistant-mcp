@@ -3,9 +3,9 @@
   "manifest_version": "0.4",
   "name": "arr-assistant-mcp",
   "display_name": "Arr Assistant MCP Server",
-  "version": "0.3.0",
-  "description": "MCP server for searching and adding movies and TV shows in Radarr and Sonarr",
-  "long_description": "A streamlined MCP server that provides tools for searching movies and TV shows, adding them to Radarr and Sonarr, and checking server connectivity with automatic root folder detection.",
+  "version": "1.0.0",
+  "description": "Manage Radarr and Sonarr, trace Seerr requests and find what to watch in Jellyfin",
+  "long_description": "Trace a missing episode from request to library. Diagnose download and import failures, audit quality and monitoring, check storage trends and recommend Jellyfin titles. Choose read-only access or preview changes. Enable Confirm Arr adds to require approval for the original add tools.",
   "author": {
     "name": "Justin Malloy (brickfrog)",
     "email": "hi@justin.vc"
@@ -26,7 +26,7 @@
         "run",
         "--locked",
         "--no-dev",
-        "--project",
+        "--directory",
         "${__dirname}",
         "src/arr_assistant_mcp/main.py"
       ],
@@ -36,15 +36,37 @@
         "SONARR_URL": "${user_config.sonarr_url}",
         "SONARR_API_KEY": "${user_config.sonarr_api_key}",
         "QUALITY_PROFILE_ID": "${user_config.quality_profile_id}",
+        "RADARR_QUALITY_PROFILE_ID": "${user_config.radarr_quality_profile_id}",
+        "SONARR_QUALITY_PROFILE_ID": "${user_config.sonarr_quality_profile_id}",
         "RADARR_ROOT_FOLDER": "${user_config.radarr_root_folder}",
-        "SONARR_ROOT_FOLDER": "${user_config.sonarr_root_folder}"
+        "SONARR_ROOT_FOLDER": "${user_config.sonarr_root_folder}",
+        "ARR_MCP_READ_ONLY": "${user_config.read_only}",
+        "JELLYFIN_URL": "${user_config.jellyfin_url}",
+        "JELLYFIN_API_KEY": "${user_config.jellyfin_api_key}",
+        "JELLYFIN_USER_ID": "${user_config.jellyfin_user_id}",
+        "PROWLARR_URL": "${user_config.prowlarr_url}",
+        "PROWLARR_API_KEY": "${user_config.prowlarr_api_key}",
+        "QBITTORRENT_URL": "${user_config.qbittorrent_url}",
+        "QBITTORRENT_USERNAME": "${user_config.qbittorrent_username}",
+        "QBITTORRENT_PASSWORD": "${user_config.qbittorrent_password}",
+        "SABNZBD_URL": "${user_config.sabnzbd_url}",
+        "SABNZBD_API_KEY": "${user_config.sabnzbd_api_key}",
+        "SEERR_URL": "${user_config.seerr_url}",
+        "SEERR_API_KEY": "${user_config.seerr_api_key}",
+        "ARR_MCP_STATE_DIR": "${user_config.arr_mcp_state_dir}",
+        "ARR_MCP_STALLED_HOURS": "${user_config.arr_mcp_stalled_hours}",
+        "ARR_MCP_RESERVE_PERCENT": "${user_config.arr_mcp_reserve_percent}",
+        "ARR_MCP_FORECAST_DAYS": "${user_config.arr_mcp_forecast_days}",
+        "ARR_MCP_MISSING_LIMIT": "${user_config.arr_mcp_missing_limit}",
+        "ARR_MCP_UPGRADE_LIMIT": "${user_config.arr_mcp_upgrade_limit}",
+        "ARR_MCP_CONFIRM_ADDS": "${user_config.confirm_adds}"
       }
     }
   },
   "tools": [
     {
       "name": "test_config",
-      "description": "Test configuration and connectivity to Radarr and Sonarr"
+      "description": "Check active permissions, defaults, maintenance rules and service connectivity"
     },
     {
       "name": "search_movies",
@@ -52,30 +74,184 @@
     },
     {
       "name": "add_movie_by_id",
-      "description": "Add a specific movie to Radarr using its TMDb ID with an optional root folder"
+      "description": "Add and search for a movie by TMDb ID with an optional root folder and Radarr quality profile"
     },
     {
       "name": "search_and_add_show",
-      "description": "Search for TV shows and return an explicit result when auto-add is requested"
+      "description": "Look up shows or auto-add one unambiguous match with an optional Sonarr quality profile"
     },
     {
       "name": "add_show_by_tvdb_id",
-      "description": "Add a specific TV show to Sonarr using its TVDB ID with an optional root folder"
+      "description": "Add and search for a show by TVDB ID with an optional root folder and Sonarr quality profile"
     },
     {
       "name": "get_server_status",
       "description": "Check the status and connectivity of Radarr and Sonarr servers"
+    },
+    {
+      "name": "search_library",
+      "description": "Find existing movies and series by title, alias, TMDb ID or TVDB ID"
+    },
+    {
+      "name": "get_series_details",
+      "description": "Inspect Sonarr season counts, missing episodes and file status"
+    },
+    {
+      "name": "get_download_queue",
+      "description": "Read queue progress, remaining time and import warnings"
+    },
+    {
+      "name": "get_missing_media",
+      "description": "List missing movies and episodes from the Arr wanted lists"
+    },
+    {
+      "name": "get_upcoming",
+      "description": "Browse movie releases and episode airings on the Arr calendars"
+    },
+    {
+      "name": "get_disk_space",
+      "description": "Read free and total disk space for each Arr service"
+    },
+    {
+      "name": "diagnose_media",
+      "description": "Explain a movie or episode using files, queue, recent history and optional Jellyfin visibility"
+    },
+    {
+      "name": "get_quality_profiles",
+      "description": "List available profiles and quality cutoffs in each service"
+    },
+    {
+      "name": "get_upgrade_candidates",
+      "description": "List Arr movies and episodes below their quality cutoff"
+    },
+    {
+      "name": "get_command_status",
+      "description": "Track an Arr command by service and command ID"
+    },
+    {
+      "name": "search_jellyfin",
+      "description": "Find Jellyfin movies, series and episodes in the configured viewer scope"
+    },
+    {
+      "name": "check_jellyfin",
+      "description": "Check whether a local Arr movie, series or episode appears in Jellyfin"
+    },
+    {
+      "name": "set_monitoring",
+      "description": "Preview and confirm monitoring for a movie, series or individual episode"
+    },
+    {
+      "name": "set_quality_profile",
+      "description": "Preview and confirm a quality profile for a movie or series"
+    },
+    {
+      "name": "retry_download",
+      "description": "Preview and confirm one new search for a missing movie or episode"
+    },
+    {
+      "name": "search_upgrade",
+      "description": "Preview and confirm one automatic search for a file below cutoff"
+    },
+    {
+      "name": "get_library_health",
+      "description": "Prioritize Arr health, low space, recent failures and queue problems"
+    },
+    {
+      "name": "get_stalled_downloads",
+      "description": "Inspect blocked, paused and long-running queue entries"
+    },
+    {
+      "name": "audit_monitoring",
+      "description": "Identify monitoring differences for movies, series, seasons and episodes"
+    },
+    {
+      "name": "audit_jellyfin",
+      "description": "Compare a page of Arr titles with files against the Jellyfin viewer scope"
+    },
+    {
+      "name": "audit_episode_mapping",
+      "description": "Check episode numbering, TVDB conflicts, specials and potential cour breaks"
+    },
+    {
+      "name": "explain_release_rejections",
+      "description": "Group rejection reasons from one interactive Arr search without grabbing releases"
+    },
+    {
+      "name": "preview_bulk_action",
+      "description": "Review one proposed operation on up to ten local Arr targets"
+    },
+    {
+      "name": "apply_bulk_action",
+      "description": "Apply only the eligible changes from an approved bulk preview"
+    },
+    {
+      "name": "get_download_clients",
+      "description": "Inspect qBittorrent and SABnzbd transfers, speeds, pauses and stalls"
+    },
+    {
+      "name": "get_indexer_health",
+      "description": "Inspect Prowlarr availability, recent indexer failures and query times"
+    },
+    {
+      "name": "recommend_media",
+      "description": "Recommend Jellyfin titles by genre, runtime, similar titles and optional viewer play status"
+    },
+    {
+      "name": "search_request_catalog",
+      "description": "Look up movie and TV TMDb IDs and availability in Seerr"
+    },
+    {
+      "name": "get_requests",
+      "description": "Filter Seerr requests by status and media type"
+    },
+    {
+      "name": "get_request",
+      "description": "Check one Seerr request and media availability"
+    },
+    {
+      "name": "request_media",
+      "description": "Preview and confirm one Seerr movie or TV request"
+    },
+    {
+      "name": "review_request",
+      "description": "Preview and confirm approval or decline of a pending Seerr request"
+    },
+    {
+      "name": "get_library_history",
+      "description": "Compare daily readings and net changes across up to 90 days of saved history"
+    },
+    {
+      "name": "get_storage_forecast",
+      "description": "Estimate when each mount may reach its reserve and full capacity"
+    },
+    {
+      "name": "get_maintenance_plan",
+      "description": "Prioritize on-demand maintenance using configured thresholds and live checks"
+    },
+    {
+      "name": "record_snapshot",
+      "description": "Record counts, disk measurements and transfer baselines locally without changing Arr"
+    },
+    {
+      "name": "trace_request",
+      "description": "Trace a Seerr request by provider ID to a local title, queue, transfer and Jellyfin listing"
+    },
+    {
+      "name": "search_shows",
+      "description": "Search the Sonarr catalog for shows without adding them"
     }
   ],
   "keywords": [
     "radarr",
     "sonarr",
-    "arr",
-    "movies",
-    "tv",
+    "jellyfin",
+    "seerr",
+    "prowlarr",
+    "qbittorrent",
+    "sabnzbd",
     "mcp",
-    "media",
-    "automation"
+    "movies",
+    "tv"
   ],
   "license": "MIT",
   "privacy_policies": [],
@@ -119,22 +295,184 @@
     "quality_profile_id": {
       "type": "number",
       "title": "Quality Profile ID",
-      "description": "Default quality profile ID to use for new media",
+      "description": "Shared default for new media when the service has no override",
       "default": 1,
       "min": 1,
+      "required": false
+    },
+    "radarr_quality_profile_id": {
+      "type": "string",
+      "title": "Radarr Quality Profile ID",
+      "description": "Optional numeric profile ID for new movies. Leave blank to use the shared default.",
+      "default": "",
+      "required": false
+    },
+    "sonarr_quality_profile_id": {
+      "type": "string",
+      "title": "Sonarr Quality Profile ID",
+      "description": "Optional numeric profile ID for new shows. Leave blank to use the shared default.",
+      "default": "",
       "required": false
     },
     "radarr_root_folder": {
       "type": "string",
       "title": "Radarr Root Folder",
       "description": "Default movie root folder. If omitted, the server auto-detects one.",
-      "required": false
+      "required": false,
+      "default": ""
     },
     "sonarr_root_folder": {
       "type": "string",
       "title": "Sonarr Root Folder",
       "description": "Default TV root folder. If omitted, the server auto-detects one.",
+      "required": false,
+      "default": ""
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only mode",
+      "description": "Hide all tools capable of changing a library, reviewing requests or writing snapshots.",
+      "default": false,
+      "required": false
+    },
+    "jellyfin_url": {
+      "type": "string",
+      "title": "Jellyfin URL",
+      "description": "Optional server URL, including any path prefix. Use HTTPS where possible.",
+      "required": false,
+      "default": ""
+    },
+    "jellyfin_api_key": {
+      "type": "string",
+      "title": "Jellyfin API Key",
+      "description": "Optional API key for Jellyfin library checks. Set the server URL too.",
+      "required": false,
+      "default": "",
+      "sensitive": true
+    },
+    "jellyfin_user_id": {
+      "type": "string",
+      "title": "Jellyfin User ID",
+      "description": "Optional user UUID to limit Jellyfin results to one viewer. Omit for server-wide results.",
+      "required": false,
+      "default": ""
+    },
+    "prowlarr_url": {
+      "type": "string",
+      "title": "Prowlarr URL",
+      "description": "Optional base URL for indexer health and statistics.",
+      "required": false,
+      "default": ""
+    },
+    "prowlarr_api_key": {
+      "type": "string",
+      "title": "Prowlarr API key",
+      "description": "Key for the Prowlarr installation above.",
+      "required": false,
+      "default": "",
+      "sensitive": true
+    },
+    "qbittorrent_url": {
+      "type": "string",
+      "title": "qBittorrent Web UI URL",
+      "description": "Optional Web UI base URL. Use HTTPS where possible.",
+      "required": false,
+      "default": ""
+    },
+    "qbittorrent_username": {
+      "type": "string",
+      "title": "qBittorrent username",
+      "description": "Web UI username for inspecting incomplete transfers.",
+      "required": false,
+      "default": ""
+    },
+    "qbittorrent_password": {
+      "type": "string",
+      "title": "qBittorrent password",
+      "description": "Web UI password for the configured account.",
+      "required": false,
+      "default": "",
+      "sensitive": true
+    },
+    "sabnzbd_url": {
+      "type": "string",
+      "title": "SABnzbd URL",
+      "description": "Optional Web UI base URL for the SABnzbd queue.",
+      "required": false,
+      "default": ""
+    },
+    "sabnzbd_api_key": {
+      "type": "string",
+      "title": "SABnzbd API key",
+      "description": "Full API key for queue inspection. An NZB key only allows adds.",
+      "required": false,
+      "default": "",
+      "sensitive": true
+    },
+    "seerr_url": {
+      "type": "string",
+      "title": "Seerr URL",
+      "description": "Optional base URL for requests. Include any path prefix.",
+      "required": false,
+      "default": ""
+    },
+    "seerr_api_key": {
+      "type": "string",
+      "title": "Seerr API key",
+      "description": "Key for the configured Seerr instance. Requests can auto-approve.",
+      "required": false,
+      "default": "",
+      "sensitive": true
+    },
+    "arr_mcp_state_dir": {
+      "type": "string",
+      "title": "History directory",
+      "description": "Absolute local directory for optional on-demand snapshots. Leave blank to disable.",
+      "required": false,
+      "default": ""
+    },
+    "arr_mcp_stalled_hours": {
+      "type": "string",
+      "title": "Queue age in hours",
+      "description": "1–2160. Default 24.",
+      "required": false,
+      "default": ""
+    },
+    "arr_mcp_reserve_percent": {
+      "type": "string",
+      "title": "Free space reserve",
+      "description": "0–100 percent. Default 10.",
+      "required": false,
+      "default": ""
+    },
+    "arr_mcp_forecast_days": {
+      "type": "string",
+      "title": "Capacity warning horizon",
+      "description": "1–365 days before reaching the reserve. Default 30.",
+      "required": false,
+      "default": ""
+    },
+    "arr_mcp_missing_limit": {
+      "type": "string",
+      "title": "Missing item threshold",
+      "description": "0 disables this reminder. Default 10.",
+      "required": false,
+      "default": ""
+    },
+    "arr_mcp_upgrade_limit": {
+      "type": "string",
+      "title": "Upgrade threshold",
+      "description": "0 disables this reminder. Default 50.",
+      "required": false,
+      "default": ""
+    },
+    "confirm_adds": {
+      "type": "boolean",
+      "title": "Confirm Arr adds",
+      "description": "Require a five-minute preview and approval before adding a movie or series. Off preserves immediate adds.",
+      "default": false,
       "required": false
     }
-  }
+  },
+  "prompts_generated": true
 }

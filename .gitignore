@@ -68,3 +68,6 @@ htmlcov/
 
 # Node tooling
 node_modules/
+
+# Optional local snapshots and SQLite sidecars
+arr-assistant.sqlite3*

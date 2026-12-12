@@ -39,13 +39,13 @@ jobs:
         run: uv lock --check
 
       - name: Lint
-        run: uv run ruff check src tests
+        run: uv run ruff check src tests scripts
 
       - name: Check formatting
-        run: uv run ruff format --check src tests
+        run: uv run ruff format --check src tests scripts
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --locked pytest -W error
 
       - name: Build and test Docker image
         run: bash scripts/test-container.sh
@@ -93,10 +93,16 @@ jobs:
         run: npm exec --prefix .github/mcpb-tooling -- mcpb validate manifest.json
 
       - name: Pack MCPB bundle
-        run: npm exec --prefix .github/mcpb-tooling -- mcpb pack . dist/arr-assistant-mcp-${{ github.ref_name }}.mcpb
+        run: npm exec --prefix .github/mcpb-tooling -- mcpb pack . "dist/arr-assistant-mcp-${GITHUB_REF_NAME}.mcpb"
 
       - name: Inspect MCPB bundle
-        run: npm exec --prefix .github/mcpb-tooling -- mcpb info dist/arr-assistant-mcp-${{ github.ref_name }}.mcpb
+        run: npm exec --prefix .github/mcpb-tooling -- mcpb info "dist/arr-assistant-mcp-${GITHUB_REF_NAME}.mcpb"
+
+      - name: Launch packaged MCPB from another directory
+        run: uv run --locked python scripts/test-bundle.py "dist/arr-assistant-mcp-${GITHUB_REF_NAME}.mcpb"
+
+      - name: Verify release contents and generate SHA-256 checksums
+        run: uv run --locked python scripts/check-release.py
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -106,6 +112,7 @@ jobs:
             dist/arr-assistant-mcp-${{ github.ref_name }}.mcpb
             dist/*.whl
             dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: error
 
   publish:
@@ -121,6 +128,10 @@ jobs:
           name: release-artifacts
           path: dist
 
+      - name: Verify downloaded files
+        working-directory: dist
+        run: sha256sum -c ./*.sha256
+
       - name: Create GitHub release if needed
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,7 +144,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
-            dist/arr-assistant-mcp-${GITHUB_REF_NAME}.mcpb \
+            "dist/arr-assistant-mcp-${GITHUB_REF_NAME}.mcpb" \
             dist/*.whl \
             dist/*.tar.gz \
+            dist/*.sha256 \
             --clobber

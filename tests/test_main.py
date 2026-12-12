@@ -14,6 +14,7 @@ from fastmcp import Client
 from fastmcp.client.transports import PythonStdioTransport
 
 from arr_assistant_mcp import __version__
+from arr_assistant_mcp import client as arr_client
 from arr_assistant_mcp import main as server_main
 from arr_assistant_mcp.main import (
     AddMediaResponse,
@@ -79,10 +80,8 @@ def test_server_config_warns_for_non_loopback_plaintext_http(
     assert all("secret-api-key" not in warning for warning in warnings)
     assert all("another-secret" not in warning for warning in warnings)
     if should_warn:
-        assert warnings == [
-            f"Radarr API credentials will be sent over plaintext HTTP to "
-            f"{url}; use HTTPS or a trusted private network"
-        ]
+        assert len(warnings) == 1 and "Radarr uses plaintext HTTP" in warnings[0]
+        assert url not in warnings[0]
 
 
 def test_server_config_warns_once_for_each_plaintext_service(
@@ -97,12 +96,11 @@ def test_server_config_warns_once_for_each_plaintext_service(
         sonarr_api_key="sonarr-key",
     )
 
-    assert [record.getMessage() for record in caplog.records] == [
-        "Radarr API credentials will be sent over plaintext HTTP to "
-        "http://radarr.internal:7878; use HTTPS or a trusted private network",
-        "Sonarr API credentials will be sent over plaintext HTTP to "
-        "http://sonarr.internal:8989; use HTTPS or a trusted private network",
-    ]
+    warnings = [record.getMessage() for record in caplog.records]
+    assert len(warnings) == 2
+    assert "Radarr uses plaintext HTTP" in warnings[0]
+    assert "Sonarr uses plaintext HTTP" in warnings[1]
+    assert ".internal" not in caplog.text and "7878" not in caplog.text
 
 
 class TrackingStream(httpx.AsyncByteStream):
@@ -163,7 +161,7 @@ async def test_bounded_reader_accepts_payloads_through_exact_limit_and_closes_re
     payload: bytes,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server_main, "MAX_RESPONSE_BYTES", 8)
+    monkeypatch.setattr(arr_client, "MAX_RESPONSE_BYTES", 8)
     stream = TrackingStream([payload])
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -188,7 +186,7 @@ async def test_bounded_reader_accepts_payloads_through_exact_limit_and_closes_re
 async def test_bounded_reader_rejects_chunked_overflow_and_closes_response(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server_main, "MAX_RESPONSE_BYTES", 8)
+    monkeypatch.setattr(arr_client, "MAX_RESPONSE_BYTES", 8)
     stream = TrackingStream([b"1234", b"5678", b"9"])
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -206,7 +204,7 @@ async def test_bounded_reader_rejects_chunked_overflow_and_closes_response(
 async def test_bounded_reader_limits_decoded_compressed_bytes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server_main, "MAX_RESPONSE_BYTES", 8)
+    monkeypatch.setattr(arr_client, "MAX_RESPONSE_BYTES", 8)
     compressed = gzip.compress(b"123456789")
     stream = TrackingStream([compressed])
 
@@ -230,7 +228,7 @@ async def test_bounded_reader_limits_decoded_compressed_bytes(
 async def test_all_arr_response_paths_enforce_shared_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server_main, "MAX_RESPONSE_BYTES", 8)
+    monkeypatch.setattr(arr_client, "MAX_RESPONSE_BYTES", 8)
     config = make_config()
     config.radarr_root_folder = "/movies"
     config.sonarr_root_folder = "/shows"
@@ -287,7 +285,9 @@ async def test_search_and_add_show_returns_explicit_failed_add_result(
         tvdb_id: int,
         title: str,
         root_folder: str | None = None,
+        quality_profile_id: int | None = None,
     ) -> AddMediaResponse:
+        assert quality_profile_id is None
         captured["tvdb_id"] = tvdb_id
         captured["title"] = title
         captured["root_folder"] = root_folder
@@ -402,7 +402,12 @@ async def test_add_movie_skips_invalid_root_folder_entries() -> None:
         if request.url.path.endswith("/rootfolder"):
             return httpx.Response(
                 200,
-                json=[{}, {"path": ""}, {"path": "/movies"}],
+                json=[
+                    {},
+                    {"path": ""},
+                    {"path": "/offline", "accessible": False},
+                    {"path": "/movies"},
+                ],
                 request=request,
             )
         if request.url.path.endswith("/movie"):
@@ -509,8 +514,48 @@ async def test_mcp_server_exposes_expected_tools(monkeypatch: pytest.MonkeyPatch
         "search_and_add_show": False,
         "search_movies": True,
         "test_config": True,
+        "search_library": True,
+        "get_series_details": True,
+        "get_download_queue": True,
+        "get_missing_media": True,
+        "get_upcoming": True,
+        "get_disk_space": True,
+        "diagnose_media": True,
+        "get_quality_profiles": True,
+        "get_upgrade_candidates": True,
+        "get_command_status": True,
+        "search_jellyfin": True,
+        "check_jellyfin": True,
+        "set_monitoring": False,
+        "set_quality_profile": False,
+        "retry_download": False,
+        "search_upgrade": False,
+        "trace_request": True,
+        "search_shows": True,
+        "get_library_history": True,
+        "get_storage_forecast": True,
+        "get_maintenance_plan": True,
+        "record_snapshot": False,
+        "recommend_media": True,
+        "search_request_catalog": True,
+        "get_requests": True,
+        "get_request": True,
+        "request_media": False,
+        "review_request": False,
+        "get_download_clients": True,
+        "get_indexer_health": True,
+        "get_library_health": True,
+        "get_stalled_downloads": True,
+        "audit_monitoring": True,
+        "audit_jellyfin": True,
+        "audit_episode_mapping": True,
+        "explain_release_rejections": True,
+        "preview_bulk_action": False,
+        "apply_bulk_action": False,
     }
     assert {tool.name for tool in tools} == expected_read_only.keys()
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "manifest.json").read_text())
+    assert sorted(tool["name"] for tool in manifest["tools"]) == sorted(expected_read_only)
     for tool in tools:
         serialized = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
         assert serialized["annotations"]["readOnlyHint"] is expected_read_only[tool.name]
@@ -557,21 +602,45 @@ async def test_stdio_entry_point_loads_configuration_without_credentials() -> No
         env={
             "FASTMCP_CHECK_FOR_UPDATES": "off",
             "ARR_MCP_TRANSPORT": "stdio",
+            "ARR_MCP_READ_ONLY": "false",
             "RADARR_URL": "http://localhost:7878",
             "SONARR_URL": "http://localhost:8989",
             "RADARR_API_KEY": "",
             "SONARR_API_KEY": "",
+            "QUALITY_PROFILE_ID": "2",
+            "RADARR_QUALITY_PROFILE_ID": "6",
+            "SONARR_QUALITY_PROFILE_ID": "",
+            "JELLYFIN_URL": "",
+            "JELLYFIN_API_KEY": "",
+            "JELLYFIN_USER_ID": "",
         },
         keep_alive=False,
     )
     async with Client(transport, timeout=10) as client:
-        assert len(await client.list_tools()) == 6
+        assert len(await client.list_tools()) == 44
+        queue = await client.call_tool("get_download_queue", {"service": "sonarr"})
+        assert queue.structured_content == {
+            "radarr": None,
+            "sonarr": None,
+            "errors": {"sonarr": "Sonarr API key not configured."},
+        }
         result = await client.call_tool("test_config", {})
 
     assert result.is_error is False
     assert result.data["config_loaded"] is True
+    assert result.data["radarr_quality_profile_id"] == 6
+    assert result.data["sonarr_quality_profile_id"] == 2
     assert result.data["radarr_connectivity"] == "no_api_key"
     assert result.data["sonarr_connectivity"] == "no_api_key"
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "2.3", "true", "2147483648", "1" * 5000])
+def test_invalid_service_profile_cannot_silently_choose_another_profile(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SONARR_QUALITY_PROFILE_ID", value)
+    with pytest.raises(ValueError, match="SONARR_QUALITY_PROFILE_ID"):
+        ServerConfig.from_env()
 
 
 def test_get_int_env_falls_back_for_invalid_values(
@@ -589,3 +658,68 @@ def test_version_metadata_stays_in_sync() -> None:
 
     assert pyproject["project"]["version"] == __version__
     assert manifest["version"] == __version__
+
+
+@pytest.mark.parametrize("value", ["", "treu", "enabled", "2"])
+def test_bad_read_only_setting_does_not_start_writable(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARR_MCP_TRANSPORT", "stdio")
+    monkeypatch.setenv("ARR_MCP_READ_ONLY", value)
+    with pytest.raises(SystemExit, match="ARR_MCP_READ_ONLY"):
+        server_main.main()
+
+
+async def test_read_only_stdio_offers_only_inspection_tools() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    transport = PythonStdioTransport(
+        repo_root / "src/arr_assistant_mcp/main.py",
+        env={
+            "FASTMCP_CHECK_FOR_UPDATES": "off",
+            "ARR_MCP_TRANSPORT": "stdio",
+            "ARR_MCP_READ_ONLY": "true",
+            "RADARR_API_KEY": "",
+            "SONARR_API_KEY": "",
+            "JELLYFIN_URL": "",
+            "JELLYFIN_API_KEY": "",
+            "JELLYFIN_USER_ID": "",
+        },
+        keep_alive=False,
+    )
+    async with Client(transport, timeout=10) as client:
+        tools = await client.list_tools()
+        assert "diagnose_media" in {t.name for t in tools}
+        assert len(tools) == 32
+        assert (await client.call_tool("test_config", {})).data["read_only"] is True
+        blocked = await client.call_tool("add_movie_by_id", {"tmdb_id": 603}, raise_on_error=False)
+        assert blocked.is_error
+
+
+async def test_read_only_mode_blocks_writes_at_client_boundary() -> None:
+    def fail_request(request: httpx.Request) -> httpx.Response:
+        pytest.fail("Read-only adds must fail before any network traffic")
+
+    config = make_config()
+    config.read_only = True
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fail_request)) as client:
+        api = MediaServerAPI(config, client)
+        movie = await api.add_movie_to_radarr(42, "Test")
+        series = await api.add_series_to_sonarr(2, "Show")
+        for result in (movie, series):
+            assert not result.success and "read-only" in result.message
+        with pytest.raises(arr_client.ArrError, match="read-only"):
+            await api._request("Radarr", "POST", "http://radarr.local/api/v3/movie")
+
+
+async def test_reconfiguring_the_server_changes_the_registered_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(server_main, "mcp", server_main.mcp)
+    for mode in (True, False):
+        server_main.setup_config(
+            "https://radarr.example", "", "https://sonarr.example", "", read_only=mode
+        )
+        async with Client(server_main.mcp) as mcp:
+            names = {tool.name for tool in await mcp.list_tools()}
+            assert ("add_movie_by_id" in names) is not mode
+            assert (await mcp.call_tool("test_config", {})).data["read_only"] is mode

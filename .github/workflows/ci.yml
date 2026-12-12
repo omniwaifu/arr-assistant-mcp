@@ -19,6 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
+    env:
+      # Override the development checkout's .python-version for each matrix job.
+      UV_PYTHON: ${{ matrix.python-version }}
 
     steps:
       - name: Checkout code
@@ -36,16 +39,18 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --group dev --frozen
+        run: |
+          uv sync --group dev --frozen
+          uv run --locked python -c 'import os, sys; assert "%d.%d" % sys.version_info[:2] == os.environ["UV_PYTHON"]'
 
       - name: Lint
-        run: uv run ruff check src tests
+        run: uv run ruff check src tests scripts
 
       - name: Check formatting
-        run: uv run ruff format --check src tests
+        run: uv run ruff format --check src tests scripts
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run --locked pytest -W error
 
   package:
     runs-on: ubuntu-latest
@@ -95,8 +100,20 @@ jobs:
       - name: Validate MCPB manifest with CLI
         run: npm exec --prefix .github/mcpb-tooling -- mcpb validate manifest.json
 
+      - name: Build Python distributions
+        run: |
+          uv build
+          version=$(uv run --locked python -c 'from arr_assistant_mcp import __version__; print(__version__)')
+          echo "BUNDLE_PATH=dist/arr-assistant-mcp-v${version}.mcpb" >> "$GITHUB_ENV"
+
       - name: Pack MCPB bundle
-        run: npm exec --prefix .github/mcpb-tooling -- mcpb pack . /tmp/arr-assistant-mcp.mcpb
+        run: npm exec --prefix .github/mcpb-tooling -- mcpb pack . "$BUNDLE_PATH"
 
       - name: Inspect MCPB bundle
-        run: npm exec --prefix .github/mcpb-tooling -- mcpb info /tmp/arr-assistant-mcp.mcpb
+        run: npm exec --prefix .github/mcpb-tooling -- mcpb info "$BUNDLE_PATH"
+
+      - name: Launch packaged MCPB from another directory
+        run: uv run --locked python scripts/test-bundle.py "$BUNDLE_PATH"
+
+      - name: Verify Python distributions and desktop bundle
+        run: uv run --locked python scripts/check-release.py

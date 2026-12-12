@@ -1,0 +1,10 @@
+# Optional overlay. Only record_snapshot creates or updates the local database.
+services:
+  arr-assistant:
+    environment:
+      ARR_MCP_STATE_DIR: /data
+    volumes:
+      - arr-history:/data
+
+volumes:
+  arr-history:

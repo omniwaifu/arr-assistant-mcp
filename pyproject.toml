@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "arr-assistant-mcp"
-version = "0.3.0"
-description = "MCP server for searching and adding movies and TV shows in Radarr and Sonarr"
+version = "1.0.0"
+description = "Manage Radarr and Sonarr, trace Seerr requests, diagnose downloads and find Jellyfin titles over MCP"
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [
@@ -16,9 +16,13 @@ license-files = ["LICENSE"]
 dependencies = [
     "fastmcp>=4.1.6,<5",
     "httpx>=0.28.1",
+    "ijson>=3.4,<4",
     "pydantic>=2.14.3",
     "starlette>=1.10.0",
 ]
+
+[project.scripts]
+arr-assistant-mcp = "arr_assistant_mcp.__main__:cli"
 
 [project.urls]
 Homepage = "https://github.com/omniwaifu/arr-assistant-mcp"
@@ -27,6 +31,7 @@ Issues = "https://github.com/omniwaifu/arr-assistant-mcp/issues"
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26,<5",
     "pip-audit>=2.10.1",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
@@ -35,6 +40,30 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/arr_assistant_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/.dockerignore",
+    "/.github/dependabot.yml",
+    "/.github/mcpb-tooling/manifest.test.mjs",
+    "/.github/mcpb-tooling/package*.json",
+    "/.github/workflows/*.yml",
+    "/.gitignore",
+    "/.mcpbignore",
+    "/.python-version",
+    "/Dockerfile",
+    "/LICENSE",
+    "/README.md",
+    "/compose.yaml",
+    "/compose.history.yaml",
+    "/manifest.json",
+    "/pyproject.toml",
+    "/scripts/*.py",
+    "/scripts/*.sh",
+    "/src/arr_assistant_mcp/*.py",
+    "/tests/*.py",
+    "/uv.lock",
+]
 
 [tool.hatch.build.targets.sdist.force-include]
 ".env.example" = ".env.example"
